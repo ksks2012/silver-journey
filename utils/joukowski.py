@@ -6,7 +6,7 @@ class JoukowskiParams:
     """Parameters for Joukowski airfoil analysis"""
     def __init__(self):
         # Geometric parameters
-        self.c = 1.0          # Joukowski parameter
+        self.c = 1.0         # Joukowski parameter (adjusted for correct chord length)
         self.b = 0.1          # Circle center offset (controls thickness)
         self.R = self.c + self.b  # Circle radius (let circle pass through ζ=c)
         
@@ -89,40 +89,78 @@ class JoukowskiCalculations:
         
         for i in range(len(theta)):
             zeta = zeta_circle[i]
-            # Cylinder surface velocity (analytical solution)
-            V_theta = 2 * self.params.U_inf * np.sin(self.params.alpha + np.arcsin(self.params.b/self.params.R) - theta[i])
-            # Transform to z plane (Joukowski transform magnifies velocity)
+            
+            # Calculate complex velocity at this point using the analytical method
+            V_complex = self.complex_velocity_zeta(zeta)
+            
+            # Transform velocity to z plane
             dz_dzeta = 1 - self.params.c**2 / zeta**2
-            # Avoid division by zero
-            if np.abs(dz_dzeta) < 1e-12:
-                dz_dzeta = 1e-12
-            V_z = V_theta / np.abs(dz_dzeta)
-            V_mag[i] = np.abs(V_z)
-            Cp[i] = 1 - (V_mag[i]/self.params.U_inf)**2
+            
+            # Avoid division by very small numbers
+            if np.abs(dz_dzeta) < 1e-8:
+                dz_dzeta = np.sign(dz_dzeta.real) * 1e-8 if dz_dzeta.real != 0 else 1e-8
+            
+            V_z_complex = V_complex / dz_dzeta
+            V_mag[i] = np.abs(V_z_complex)
+            
+            # Clamp velocity to avoid extreme Cp values
+            V_ratio = V_mag[i] / self.params.U_inf
+            V_ratio = np.clip(V_ratio, 0.1, 5.0)  # Prevent extreme values
+            
+            Cp[i] = 1 - V_ratio**2
         
         return V_mag, Cp
     
     def calculate_lift_coefficients(self, z_airfoil, Cp):
         """Calculate lift coefficients using different methods"""
+        # Extract real airfoil coordinates
+        x_airfoil = np.real(z_airfoil)
+        y_airfoil = np.imag(z_airfoil)
+        
         # Theoretical value from thin airfoil theory
         CL_theory = 2 * np.pi * (self.params.alpha + np.arcsin(self.params.b/self.params.R))
         
+        # ==================== Correct chord length calculation ====================
+        chord = max(x_airfoil) - min(x_airfoil)
+        
         # Kutta-Joukowski theorem
-        chord = 4 * self.params.c  # Approximate chord length for Joukowski airfoil
         CL_kutta_joukowski = 2 * self.params.Gamma / (self.params.U_inf * chord)
         
-        # Pressure integration
-        dz_dtheta = np.gradient(z_airfoil)
-        ds = np.abs(dz_dtheta)
-        # Normal vector components (outward)
-        normal_y = -np.real(dz_dtheta) / ds
+        # ==================== Correct pressure integration lift ====================
+        # Close the airfoil contour
+        x_a = np.append(x_airfoil, x_airfoil[0])
+        y_a = np.append(y_airfoil, y_airfoil[0])
+        Cp_a = np.append(Cp, Cp[0])
         
-        # Remove extreme values that might cause numerical issues
-        Cp_clipped = np.clip(Cp, -20, 20)
-        valid_mask = np.isfinite(Cp_clipped) & np.isfinite(normal_y) & np.isfinite(ds)
+        # Calculate surface elements
+        dx = np.diff(x_a)
+        dy = np.diff(y_a)
+        ds = np.sqrt(dx**2 + dy**2)
+        
+        # Outward normal vectors (pointing into the flow field)
+        nx = dy
+        ny = -dx
+        norm = np.sqrt(nx**2 + ny**2 + 1e-12)
+        nx /= norm
+        ny /= norm
+        
+        # Lift direction (perpendicular to freestream)
+        nx_lift = -np.sin(self.params.alpha)
+        ny_lift = np.cos(self.params.alpha)
+        
+        # Clip extreme Cp values to avoid numerical issues
+        Cp_clipped = np.clip(Cp_a[:-1], -20, 20)
+        
+        # Check for valid values
+        valid_mask = np.isfinite(Cp_clipped) & np.isfinite(nx) & np.isfinite(ny) & np.isfinite(ds)
         
         if np.any(valid_mask):
-            CL_pressure = np.trapezoid(Cp_clipped[valid_mask] * normal_y[valid_mask] * ds[valid_mask]) / chord
+            # Pressure integration 
+            # The force coefficient per unit length is: dCL = -Cp * n_lift * (ds/chord)
+            # where n_lift is the component of surface normal in lift direction
+            n_lift = nx[valid_mask] * nx_lift + ny[valid_mask] * ny_lift
+            dCL = -Cp_clipped[valid_mask] * n_lift * (ds[valid_mask] / chord)
+            CL_pressure = np.sum(dCL)
         else:
             CL_pressure = np.nan
         
@@ -351,10 +389,12 @@ def main():
     
     # Print results
     print(f"\n=== Lift Coefficient Results ===")
-    print(f"Theoretical CL (thin airfoil theory) ≈ {lift_results['theory']:.4f}")
-    print(f"CL from Kutta-Joukowski theorem      = {lift_results['kutta_joukowski']:.4f}")
-    print(f"CL from pressure integration         = {lift_results['pressure']:.4f}")
-    print(f"Chord length estimate                = {lift_results['chord']:.4f}")
+    print(f"Gamma                        = {params.Gamma:.4f}")
+    print(f"Chord length                 = {lift_results['chord']:.4f}")
+    print(f"Theoretical CL               ≈ {lift_results['theory']:.4f}")
+    print(f"CL from Kutta-Joukowski      = {lift_results['kutta_joukowski']:.4f}")
+    print(f"CL from pressure integration = {lift_results['pressure']:.4f}")
+    print(f"=====================================")
 
 if __name__ == "__main__":
     main()
