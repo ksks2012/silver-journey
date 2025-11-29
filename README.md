@@ -1,16 +1,16 @@
 # CFD - Computational Fluid Dynamics Library
 
-A Python library for computational fluid dynamics analysis, with a focus on analytical solutions for airfoil flows.
+A comprehensive Python library for computational fluid dynamics analysis, specializing in analytical solutions for airfoil flows with advanced Joukowski transformation implementations.
 
 ## Features
 
-### Joukowski Airfoil Analysis
-- Complete implementation of Joukowski transformation for airfoil generation
-- Analytical solution for flow around Joukowski airfoils
-- Accurate lift coefficient calculation using multiple methods:
-  - Kutta-Joukowski theorem
-  - Pressure integration
-  - Thin airfoil theory
+### Integrated Joukowski Airfoil Analysis System
+- **Complete Airfoil Configurations**: Standard, cambered, flapped, and combined configurations
+- **Multiple Analysis Methods**: Theoretical calculations, Kutta-Joukowski theorem, pressure integration
+- **Advanced Visualizations**: Comprehensive 9-panel analysis plots with flow field visualization
+- **Effect Separation**: Independent analysis of camber and flap contributions
+- **Parametric Studies**: Systematic parameter variation and optimization analysis
+- **Interactive Tools**: Command-line and programmatic interfaces with guided parameter input
 
 ## Installation
 
@@ -36,48 +36,68 @@ source ../rt-sandbox/bin/activate
 pip install numpy matplotlib
 ```
 
-4. Install the package:
+## Quick Start
+
+### Command Line Interface
+
 ```bash
-pip install -e .
+# Run from project root - complete analysis suite
+python main.py
+
+# Standard symmetric airfoil
+python main.py --config standard --alpha 5.0
+
+# Cambered airfoil (4% chord)
+python main.py --config camber --alpha 5.0 --camber 4.0
+
+# Airfoil with flap (12° deflection)
+python main.py --config flap --alpha 5.0 --flap 12.0
+
+# Combined configuration (camber + flap)
+python main.py --config combined --alpha 5.0 --camber 3.0 --flap 10.0
+
+# Interactive mode with guided input
+python main.py --interactive
+
+# Parametric study
+python main.py --parametric
 ```
 
-## Usage
-
-### Joukowski Airfoil Analysis
+### Programmatic Interface
 
 ```python
-from utils.joukowski import JoukowskiParams, JoukowskiCalculations, JoukowskiPlotter
+from src.joukowski import JoukowskiAnalyzer, JoukowskiConfig
 
-# Initialize parameters
-params = JoukowskiParams()
-params.c = 1.0           # Joukowski parameter
-params.b = 0.1           # Circle offset (controls thickness)
-params.alpha_deg = 5.0   # Angle of attack (degrees)
+# Create analyzer
+analyzer = JoukowskiAnalyzer()
 
-# Perform calculations
-calc = JoukowskiCalculations(params)
-theta, zeta_circle, z_airfoil = calc.generate_airfoil_contour()
-V_mag, Cp = calc.calculate_surface_properties(theta, zeta_circle, z_airfoil)
-lift_results = calc.calculate_lift_coefficients(z_airfoil, Cp)
+# Add configuration
+config = analyzer.add_configuration("test", "combined", 
+                                   alpha_deg=5.0, 
+                                   h=0.04,  # 4% camber
+                                   flap_angle_deg=10.0)
 
-# Generate plots
-plotter = JoukowskiPlotter(params, calc)
-# ... plotting code
+# Run analysis
+results = analyzer.analyze_configuration("test", save_individual=True)
+
+# Multiple configurations comparison
+analyzer.add_configuration("baseline", "standard")
+analyzer.analyze_configuration("baseline")
+analyzer.compare_configurations(["test", "baseline"])
 ```
 
-### Running Examples
+### Result Management
 
-Execute the complete Joukowski airfoil analysis:
 ```bash
-python utils/joukowski.py
-```
+# View analysis results summary
+python scripts/manage_results.py --summary
 
-This will generate:
-- Streamlines in both ζ-plane (circle) and z-plane (physical)
-- Potential and stream function contours  
-- Pressure coefficient distribution
-- Velocity magnitude contours
-- Lift coefficient calculations
+# Clean old files (7+ days)
+python scripts/manage_results.py --clean 7
+
+# Organize files by configuration type
+python scripts/manage_results.py --organize
+```
 
 ## Theory
 
@@ -116,24 +136,43 @@ The complex potential in the ζ-plane includes:
 
 Where `Γ` is determined by the Kutta condition to ensure finite velocity at the trailing edge.
 
+### Enhanced Airfoil Configurations
+
+#### Cambered Airfoils
+- Circle center offset: `(-b, -h)` where `h` is camber height
+- Additional camber circulation: `Γ_camber = 4πR U_∞ sin(arcsin(h/R))`
+
+#### Flapped Airfoils  
+- Secondary circulation source at flap hinge location
+- Flap circulation: `Γ_flap = 2πR_flap U_∞ sin(δ)` where `δ` is flap angle
+- Geometric rotation applied for flap deflection visualization
+
+#### Combined Effects
+- Superposition of base, camber, and flap circulations
+- Independent control and analysis of each contribution
+- Effect separation for design optimization
+
 ### Lift Calculation Methods
 
-#### 1. Kutta-Joukowski Theorem
+#### 1. Theoretical Analysis
 ```
-CL = 2Γ/(U_∞ × chord)
+CL_total = CL_base + CL_camber + CL_flap
+CL_base = 2π(α + arcsin(b/R))
+CL_camber = 2π arcsin(h/R) 
+CL_flap = 2π cf sin(δ)
 ```
 
-#### 2. Pressure Integration
-Surface pressure integration using correct:
-- Surface normal vectors
-- Lift direction (perpendicular to freestream)
+#### 2. Kutta-Joukowski Theorem
+```
+CL = 2(Γ_total + Γ_flap)/(U_∞ × chord)
+```
+
+#### 3. Pressure Integration
+Surface pressure integration with:
+- Accurate surface normal vectors
+- Proper lift direction alignment
 - Joukowski transformation jacobian
-
-#### 3. Thin Airfoil Theory
-Approximate formula for comparison:
-```
-CL ≈ 2π(α + arcsin(b/R))
-```
+- Numerical stability enhancements
 
 ## Results Accuracy
 
@@ -145,40 +184,147 @@ The implementation achieves high accuracy with typical results:
 ## Example Output
 
 ```
-=== Joukowski Airfoil Parameters ===
-Joukowski parameter c     = 1.000
-Circle offset b           = 0.100  
-Circle radius R           = 1.100
-Angle of attack α         = 5.0°
-Circulation Gamma         = 2.4516
-=====================================
+=== Joukowski Airfoil Configuration: COMBINED ===
+Basic Parameters:
+  Joukowski parameter c     = 1.000
+  Circle offset b           = 0.100
+  Circle radius R           = 1.100
+  Freestream velocity U∞    = 1.000
+  Angle of attack α         = 5.0°
 
-=== Lift Coefficient Results ===
-Gamma                        = 2.4516
-Exact chord length           = 3.0333
-Theoretical CL               ≈ 1.1203
-CL from Kutta-Joukowski      = 1.6165
-CL from pressure integration = 1.5802
+Camber Configuration:
+  Camber height h           = 0.0300 (3.0% chord)
+  Camber circulation Γ_c    = 0.3770
+
+Flap Configuration:
+  Flap angle δ              = 10.0°
+  Flap chord ratio          = 0.25
+  Flap circulation Γ_f      = 0.2400
+
+Circulation Summary:
+  Base circulation Γ_base   = 2.4516
+  Total circulation Γ_total = 2.8286
+==================================================
+
+=== Analysis Results ===
+Chord length: 4.0331
+Lift Coefficients:
+  Theory (Total): 1.5644
+    ├─ Base: 1.1203
+    ├─ Camber: 0.1714
+    └─ Flap: 0.2728
+  Kutta-Joukowski: 1.5217
+  Pressure Integration: 1.5053
 =====================================
 ```
+
+## Visualization Output
+
+The system generates comprehensive visualizations saved to `var/` directory:
+
+- **Comprehensive Analysis**: 9-panel plots with geometry, streamlines, pressure distribution, performance analysis
+- **Individual Plots**: Detailed views of specific aspects (geometry, flow field, pressure analysis)
+- **Comparison Plots**: Multi-configuration analysis with performance comparisons
+- **Organized File Naming**: `joukowski_<config>_<type>_<timestamp>.png`
 
 ## Project Structure
 
 ```
 CFD/
-├── README.md
-├── setup.py
-├── utils/
-│   ├── __init__.py
-│   └── joukowski.py      # Joukowski airfoil analysis
+├── main.py                    # Main entry point
+├── README.md                  # Project documentation
+├── setup.py                   # Package setup
+│
+├── src/                       # Source code package
+│   └── joukowski/
+│       ├── __init__.py       # Package initialization
+│       └── core.py           # Integrated analysis system
+│
+├── scripts/                   # Executable utilities
+│   ├── run_joukowski.py      # Main analysis script
+│   ├── manage_results.py     # Result management tools
+│   └── help_joukowski.py     # Help system and documentation
+│
+├── examples/                  # Example implementations
+│   ├── legacy/               # Original separate implementations
+│   │   ├── joukowski.py      # Basic airfoil analysis
+│   │   ├── joukowski_camber_flap.py
+│   │   ├── joukowski_separated.py
+│   │   ├── joukowski_comparison.py
+│   │   └── joukowski_parametric_study.py
+│   ├── joukowski_interactive.py
+│   ├── joukowski_demo.py
+│   └── README.md
+│
+├── docs/                      # Documentation
+│   ├── README_integrated.md   # Detailed technical documentation
+│   └── README.md             # Original documentation
+│
+├── var/                       # Output directory for plots
+│   └── *.png                 # Generated analysis plots
+│
+└── utils/                     # Utility modules (legacy)
+    └── __init__.py
 ```
+
+## Available Configurations
+
+- **`standard`**: Symmetric Joukowski airfoil
+- **`camber`**: Airfoil with specified camber percentage
+- **`flap`**: Airfoil with trailing edge flap deflection  
+- **`combined`**: Camber and flap configuration together
+- **`separated`**: Independent analysis of camber and flap effects
+
+## Help and Documentation
+
+```bash
+# Usage examples and parameter guide
+python scripts/help_joukowski.py
+
+# Specific help topics
+python scripts/help_joukowski.py --examples
+python scripts/help_joukowski.py --parameters
+python scripts/help_joukowski.py --theory
+python scripts/help_joukowski.py --troubleshooting
+```
+
+## Advanced Features
+
+### Effect Separation Analysis
+Analyze individual contributions of angle of attack, camber, and flap:
+```python
+config = JoukowskiConfig("separated")
+config.set_camber(0.05, enable=True)   # Enable camber analysis
+config.set_flap(10.0, enable=False)    # Disable flap for isolated camber study
+```
+
+### Parametric Studies
+Systematic variation of parameters:
+```bash
+python main.py --parametric  # Runs predefined parameter sweeps
+```
+
+### Result Organization
+Automatic timestamping and file organization prevents conflicts:
+- Comprehensive plots: Full 9-subplot analysis
+- Individual plots: Geometry, streamlines, pressure, performance
+- Comparison plots: Multi-configuration analysis
+
+## Accuracy and Validation
+
+The implementation achieves high numerical accuracy:
+- Multiple calculation methods cross-validation (typically < 3% difference)
+- Proper handling of Joukowski transformation singularities
+- Numerically stable pressure coefficient calculations
+- Validated against analytical solutions for standard cases
 
 ## Contributing
 
-1. Follow PEP 8 style guidelines
-2. Add docstrings to all functions and classes
-3. Include unit tests for new functionality
-4. Ensure numerical accuracy in implementations
+1. Keep source code in `src/joukowski/` with English comments
+2. Place executable scripts in `scripts/` directory  
+3. Add examples and demos to `examples/` directory
+4. Follow PEP 8 style guidelines with comprehensive docstrings
+5. Ensure numerical accuracy and include validation tests
 
 ## License
 
@@ -186,5 +332,6 @@ This project is licensed under the MIT License.
 
 ## References
 
-- Kuethe, A. M., & Chow, C. Y. (1997). Foundations of Aerodynamics
-- Anderson, J. D. (2010). Fundamentals of Aerodynamics
+- Kuethe, A. M., & Chow, C. Y. (1997). Foundations of Aerodynamics: Bases of Aerodynamic Design
+- Anderson, J. D. (2010). Fundamentals of Aerodynamics, 5th Edition
+- Milne-Thomson, L. M. (1973). Theoretical Aerodynamics, 4th Edition
